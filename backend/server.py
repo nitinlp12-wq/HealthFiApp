@@ -446,13 +446,25 @@ async def get_document(doc_id: str, user: Dict = Depends(get_current_user)):
 # Claims
 @api_router.get("/claims")
 async def get_claims(user: Dict = Depends(get_current_user)):
-    if user["role"] == "patient":
-        claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
-    elif user["role"] == "provider":
-        claims = await db.claims.find({"provider_id": user["user_id"]}, {"_id": 0}).to_list(100)
-    else:  # payer
-        claims = await db.claims.find({"payer_id": user["user_id"]}, {"_id": 0}).to_list(100)
-    return claims
+    try:
+        if user["role"] == "patient":
+            claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        elif user["role"] == "provider":
+            claims = await db.claims.find({"provider_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        else:  # payer
+            claims = await db.claims.find({"payer_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        
+        # Ensure all datetime objects are strings
+        for claim in claims:
+            if isinstance(claim.get("created_at"), datetime):
+                claim["created_at"] = claim["created_at"].isoformat()
+            if isinstance(claim.get("updated_at"), datetime):
+                claim["updated_at"] = claim["updated_at"].isoformat()
+        
+        return claims
+    except Exception as e:
+        logging.error(f"Get claims error: {e}")
+        return []
 
 @api_router.get("/claims/{claim_id}")
 async def get_claim(claim_id: str, user: Dict = Depends(get_current_user)):
