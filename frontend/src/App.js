@@ -10,6 +10,9 @@ import ProviderDashboard from "@/pages/ProviderDashboard";
 import PayerDashboard from "@/pages/PayerDashboard";
 import UploadDocuments from "@/pages/UploadDocuments";
 import ClaimDetail from "@/pages/ClaimDetail";
+import PatientConnections from "@/pages/PatientConnections";
+import ProfilePage from "@/pages/ProfilePage";
+import SettingsPage from "@/pages/SettingsPage";
 
 function AppRouter() {
   const location = useLocation();
