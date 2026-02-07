@@ -311,7 +311,17 @@ async def get_session(session_id: str = Header(alias="X-Session-ID"), response: 
                 "picture": user_doc.get("picture")
             },
             "session_token": session_token
-        }
+        })
+        json_response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            max_age=7*24*60*60,
+            path="/"
+        )
+        return json_response
 
 @api_router.get("/auth/me")
 async def get_me(user: Dict = Depends(get_current_user)):
