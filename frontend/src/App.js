@@ -30,6 +30,7 @@ function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/patient/dashboard" element={<PatientDashboard />} />
+      <Route path="/patient/documents" element={<MyDocuments />} />
       <Route path="/patient/connections" element={<PatientConnections />} />
       <Route path="/provider/dashboard" element={<ProviderDashboard />} />
       <Route path="/payer/dashboard" element={<PayerDashboard />} />
