@@ -582,8 +582,21 @@ async def payer_dashboard(user: Dict = Depends(get_current_user)):
 # Notifications
 @api_router.get("/notifications")
 async def get_notifications(user: Dict = Depends(get_current_user)):
-    notifications = await db.notifications.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).limit(50).to_list(50)
-    return notifications
+    try:
+        notifications = await db.notifications.find(
+            {"user_id": user["user_id"]}, 
+            {"_id": 0}
+        ).sort("created_at", -1).limit(50).to_list(50)
+        
+        # Ensure datetime objects are strings
+        for notif in notifications:
+            if isinstance(notif.get("created_at"), datetime):
+                notif["created_at"] = notif["created_at"].isoformat()
+        
+        return notifications
+    except Exception as e:
+        logging.error(f"Get notifications error: {e}")
+        return []
 
 @api_router.put("/notifications/{notif_id}/read")
 async def mark_notification_read(notif_id: str, user: Dict = Depends(get_current_user)):
