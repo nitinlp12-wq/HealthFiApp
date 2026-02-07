@@ -261,18 +261,18 @@ async def login(req: LoginRequest):
     return response
 
 @api_router.get("/auth/session")
-async def get_session(session_id: str = Header(alias="X-Session-ID")):
+async def get_session(session_id: str = Header(alias="X-Session-ID"), response: Response = None):
     # Emergent auth integration
     import httpx
     async with httpx.AsyncClient() as client:
-        response = await client.get(
+        resp = await client.get(
             "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
             headers={"X-Session-ID": session_id}
         )
-        if response.status_code != 200:
+        if resp.status_code != 200:
             raise HTTPException(status_code=401, detail="Invalid session")
         
-        data = response.json()
+        data = resp.json()
         
         # Find or create user
         user_doc = await db.users.find_one({"email": data["email"]})
@@ -300,7 +300,8 @@ async def get_session(session_id: str = Header(alias="X-Session-ID")):
         }
         await db.user_sessions.insert_one(session_doc)
         
-        return {
+        # Return response with cookie set
+        json_response = JSONResponse(content={
             "user": {
                 "user_id": user_doc["user_id"],
                 "email": user_doc["email"],
