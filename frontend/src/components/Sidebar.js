@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { FileHeart, Home, Upload, Settings, User, Link2, BarChart3, Bell, HelpCircle, LogOut } from "lucide-react";
+import { FileHeart, Home, Upload, Settings, User, Link2, BarChart3, Bell, HelpCircle, LogOut, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
