@@ -171,6 +171,10 @@ async def get_current_user(
     return user_doc
 
 # Auth Routes
+@api_router.get("/")
+async def root():
+    return {"message": "HealthFinance AI API"}
+
 @api_router.post("/auth/register")
 async def register(req: RegisterRequest):
     # Check if user exists
