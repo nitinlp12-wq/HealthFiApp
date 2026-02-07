@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Card } from "@/components/ui/card";
 import Sidebar from "@/components/Sidebar";
-import { Upload, DollarSign, TrendingUp, Bell, AlertCircle, CheckCircle, Clock, FileText, Sparkles } from "lucide-react";
+import { Upload, DollarSign, TrendingUp, Bell, AlertCircle, CheckCircle, Clock, FileText, Sparkles, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import axios from "axios";
 
