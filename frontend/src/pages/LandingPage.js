@@ -211,40 +211,40 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-heading font-semibold text-primary tracking-tight mb-4">
-              Simple, Transparent Pricing
+              Pricing That Works For Everyone
             </h2>
             <p className="text-base text-slate-600">
-              Choose the plan that fits your needs
+              From solo practitioners to large enterprises - we've got you covered
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
-            {/* Basic Plan */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            {/* FREE Plan */}
             <div className="bg-white rounded-2xl border border-border shadow-sm p-8">
               <div className="mb-6">
-                <h3 className="text-2xl font-heading font-semibold text-primary mb-2">Basic</h3>
+                <h3 className="text-2xl font-heading font-semibold text-primary mb-2">FREE</h3>
                 <div className="flex items-baseline gap-1 mb-4">
-                  <span className="text-4xl font-bold text-primary">$29</span>
-                  <span className="text-muted-foreground">/month</span>
+                  <span className="text-4xl font-bold text-primary">$0</span>
+                  <span className="text-muted-foreground">/forever</span>
                 </div>
-                <p className="text-sm text-muted-foreground">Perfect for individuals and small practices</p>
+                <p className="text-sm text-muted-foreground">For patients & solo providers</p>
               </div>
               <ul className="space-y-3 mb-8">
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Up to 50 document uploads/month</span>
+                  <span className="text-sm">10 document uploads/month</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">AI-powered OCR extraction</span>
+                  <span className="text-sm">Basic reconciliation</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Basic reconciliation engine</span>
+                  <span className="text-sm">Simple dashboards</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Default AI model</span>
+                  <span className="text-sm">Mobile app access</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
@@ -252,11 +252,11 @@ export default function LandingPage() {
                 </li>
               </ul>
               <Button
-                data-testid="basic-plan-btn"
+                data-testid="free-plan-btn"
                 className="w-full bg-secondary text-secondary-foreground hover:bg-secondary/90 rounded-full h-11"
                 onClick={() => navigate("/register")}
               >
-                Start Basic
+                Start Free Forever
               </Button>
             </div>
 
@@ -264,20 +264,100 @@ export default function LandingPage() {
             <div className="bg-primary text-primary-foreground rounded-2xl border-2 border-secondary shadow-lg p-8 relative">
               <div className="absolute -top-4 right-8">
                 <span className="bg-accent text-accent-foreground px-4 py-1 rounded-full text-sm font-medium">
-                  Popular
+                  Most Popular
                 </span>
               </div>
               <div className="mb-6">
                 <h3 className="text-2xl font-heading font-semibold mb-2">Pro</h3>
-                <div className="flex items-baseline gap-1 mb-4">
-                  <span className="text-4xl font-bold">$99</span>
+                <div className="flex items-baseline gap-1 mb-2">
+                  <span className="text-4xl font-bold">$19</span>
                   <span className="text-primary-foreground/70">/month</span>
                 </div>
-                <p className="text-sm text-primary-foreground/80">For organizations and power users</p>
+                <p className="text-xs text-primary-foreground/60 mb-4">Providers \u2022 $9.99/mo for patient families</p>
+                <p className="text-sm text-primary-foreground/80">Full power for growing practices</p>
               </div>
               <ul className="space-y-3 mb-8">
                 <li className="flex items-start gap-2">
                   <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Unlimited uploads</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">API auto-fetch (EOBs, bills)</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Advanced analytics & AI</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Real-time eligibility checks</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Denial prediction & AI scrubbing</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Priority support</span>
+                </li>
+              </ul>
+              <Button
+                data-testid="pro-plan-btn"
+                className="w-full bg-white text-primary hover:bg-white/90 rounded-full h-11 font-semibold"
+                onClick={() => navigate("/register")}
+              >
+                <Zap className="w-4 h-4 mr-2" />
+                Start Pro
+              </Button>
+            </div>
+
+            {/* Enterprise Plan */}
+            <div className="bg-white rounded-2xl border border-border shadow-sm p-8">
+              <div className="mb-6">
+                <h3 className="text-2xl font-heading font-semibold text-primary mb-2">Enterprise</h3>
+                <div className="flex items-baseline gap-1 mb-4">
+                  <span className="text-4xl font-bold text-primary">Custom</span>
+                </div>
+                <p className="text-sm text-muted-foreground">For large organizations</p>
+              </div>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Everything in Pro</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">SSO/SAML authentication</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Custom integrations</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">Dedicated instance</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">24/7 dedicated support</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
+                  <span className="text-sm">HIPAA BAA included</span>
+                </li>
+              </ul>
+              <Button
+                data-testid="enterprise-plan-btn"
+                variant="outline"
+                className="w-full rounded-full h-11 border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+              >
+                Contact Sales
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
                   <span className="text-sm">Unlimited document uploads</span>
                 </li>
                 <li className="flex items-start gap-2">
