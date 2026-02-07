@@ -358,45 +358,6 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-                  <span className="text-sm">Unlimited document uploads</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Choose AI model (GPT-5.2, Claude, Gemini)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Advanced reconciliation with ML</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">EHR/Practice Management integrations</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Auto-reconciliation alerts</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Priority support</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-5 h-5 text-secondary flex-shrink-0 mt-0.5" />
-                  <span className="text-sm">Export & API access</span>
-                </li>
-              </ul>
-              <Button
-                data-testid="pro-plan-btn"
-                className="w-full bg-white text-primary hover:bg-white/90 rounded-full h-11 font-semibold"
-                onClick={() => navigate("/register")}
-              >
-                <Zap className="w-4 h-4 mr-2" />
-                Start Pro
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* CTA Section */}
       <section className="py-20 bg-gradient-to-br from-primary to-secondary">
