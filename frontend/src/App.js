@@ -29,10 +29,13 @@ function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/patient/dashboard" element={<PatientDashboard />} />
+      <Route path="/patient/connections" element={<PatientConnections />} />
       <Route path="/provider/dashboard" element={<ProviderDashboard />} />
       <Route path="/payer/dashboard" element={<PayerDashboard />} />
       <Route path="/upload" element={<UploadDocuments />} />
       <Route path="/claims/:claimId" element={<ClaimDetail />} />
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/settings" element={<SettingsPage />} />
     </Routes>
   );
 }
