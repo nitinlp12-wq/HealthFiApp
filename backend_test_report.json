@@ -1,0 +1,233 @@
+{
+  "timestamp": "2026-02-07T22:26:46.496107",
+  "total_tests": 45,
+  "passed_tests": 45,
+  "success_rate": 100.0,
+  "test_details": [
+    {
+      "test": "Register patient",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Register provider",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Register payer",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Login patient",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Role verification for patient",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get current user",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Access patient dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "patient dashboard has total_out_of_pocket",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "patient dashboard has deductible_progress",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "patient dashboard has recent_claims",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to provider dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to payer dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Document upload endpoint",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user documents",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user claims",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get notifications",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Logout",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Login provider",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Role verification for provider",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get current user",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Access provider dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "provider dashboard has outstanding_balance",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "provider dashboard has total_claims",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "provider dashboard has denied_claims_count",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to patient dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to payer dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Document upload endpoint",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user documents",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user claims",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get notifications",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Logout",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Login payer",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Role verification for payer",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get current user",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Access payer dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "payer dashboard has total_claims_processed",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "payer dashboard has total_amount_paid",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "payer dashboard has denial_rate",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to patient dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Unauthorized access to provider dashboard",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Document upload endpoint",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user documents",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get user claims",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get notifications",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Logout",
+      "success": true,
+      "details": ""
+    }
+  ]
+}
