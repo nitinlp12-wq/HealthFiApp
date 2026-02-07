@@ -566,6 +566,227 @@ async def mark_notification_read(notif_id: str, user: Dict = Depends(get_current
     )
     return {"status": "marked_read"}
 
+# Reconciliation Engine
+@api_router.post("/reconciliation/run")
+async def run_reconciliation(user: Dict = Depends(get_current_user)):
+    """Run reconciliation engine on user's documents and claims"""
+    try:
+        # Get user's documents and claims
+        documents = await db.documents.find({"user_id": user["user_id"], "ocr_status": "completed"}, {"_id": 0}).to_list(100)
+        claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        
+        reconciliation_results = []
+        
+        # Simple rule-based matching
+        for doc in documents:
+            for claim in claims:
+                # Match based on similar amounts or dates
+                if doc.get("doc_type") == "eob":
+                    # Check for discrepancies
+                    discrepancies = []
+                    
+                    # Example: Check if billed vs allowed differs significantly
+                    if claim.get("billed_amount", 0) > claim.get("allowed_amount", 0) * 1.5:
+                        discrepancies.append({
+                            "type": "Potential Overbilling",
+                            "description": f"Billed ${claim['billed_amount']} but allowed ${claim['allowed_amount']}",
+                            "severity": "medium"
+                        })
+                    
+                    # Check if patient responsibility is unusually high
+                    if claim.get("patient_owed", 0) > claim.get("billed_amount", 0) * 0.5:
+                        discrepancies.append({
+                            "type": "High Patient Responsibility",
+                            "description": f"Patient owes ${claim['patient_owed']} which is >50% of billed amount",
+                            "severity": "high"
+                        })
+                    
+                    if discrepancies:
+                        reconciliation_results.append({
+                            "claim_id": claim["claim_id"],
+                            "claim_number": claim["claim_number"],
+                            "document_id": doc["doc_id"],
+                            "document_name": doc["filename"],
+                            "discrepancies": discrepancies,
+                            "status": "needs_review"
+                        })
+        
+        # Update claims with reconciliation results
+        for result in reconciliation_results:
+            await db.claims.update_one(
+                {"claim_id": result["claim_id"]},
+                {"$set": {"discrepancies": result["discrepancies"]}}
+            )
+        
+        return {
+            "total_documents": len(documents),
+            "total_claims": len(claims),
+            "reconciled": len(reconciliation_results),
+            "needs_review": len([r for r in reconciliation_results if r["status"] == "needs_review"]),
+            "results": reconciliation_results
+        }
+    except Exception as e:
+        logging.error(f"Reconciliation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# Denial Prediction
+@api_router.post("/claims/{claim_id}/predict-denial")
+async def predict_denial(claim_id: str, user: Dict = Depends(get_current_user)):
+    """Predict likelihood of claim denial using rule-based heuristics"""
+    claim = await db.claims.find_one({"claim_id": claim_id}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    # Simple rule-based denial prediction
+    risk_score = 0
+    risk_factors = []
+    
+    # Check if billed amount is much higher than typical
+    if claim.get("billed_amount", 0) > 5000:
+        risk_score += 30
+        risk_factors.append("High billed amount (>$5000) often requires additional review")
+    
+    # Check if service is recent (less likely to have all documentation)
+    from datetime import datetime
+    try:
+        service_date = datetime.fromisoformat(claim.get("service_date", ""))
+        days_since_service = (datetime.now(timezone.utc) - service_date.replace(tzinfo=timezone.utc)).days
+        if days_since_service < 7:
+            risk_score += 20
+            risk_factors.append("Recent service - documentation may be incomplete")
+    except:
+        pass
+    
+    # Check if patient responsibility is very high
+    if claim.get("patient_owed", 0) > claim.get("billed_amount", 0) * 0.4:
+        risk_score += 25
+        risk_factors.append("High patient responsibility suggests potential coverage issues")
+    
+    # Check existing discrepancies
+    if claim.get("discrepancies"):
+        risk_score += 25
+        risk_factors.append(f"{len(claim['discrepancies'])} existing discrepancies found")
+    
+    risk_level = "low" if risk_score < 30 else "medium" if risk_score < 60 else "high"
+    
+    # Generate proactive recommendations
+    recommendations = []
+    if risk_score >= 20:
+        recommendations.append("Verify all required documentation is attached")
+    if risk_score >= 40:
+        recommendations.append("Contact provider to confirm prior authorization")
+    if risk_score >= 60:
+        recommendations.append("Consider appealing proactively with additional documentation")
+    
+    # Send predictive alert if high risk
+    if risk_score >= 60 and user["role"] == "patient":
+        notif = {
+            "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
+            "user_id": user["user_id"],
+            "type": "Denial Risk Alert",
+            "message": f"Claim {claim['claim_number']} has {risk_level} denial risk ({risk_score}%). Take action now to prevent denial.",
+            "read": False,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.notifications.insert_one(notif)
+    
+    return {
+        "claim_id": claim_id,
+        "claim_number": claim["claim_number"],
+        "risk_score": risk_score,
+        "risk_level": risk_level,
+        "risk_factors": risk_factors,
+        "recommendations": recommendations,
+        "alert_sent": risk_score >= 60
+    }
+
+# Claim Timeline
+@api_router.get("/claims/{claim_id}/timeline")
+async def get_claim_timeline(claim_id: str, user: Dict = Depends(get_current_user)):
+    """Get claim journey timeline with status updates"""
+    claim = await db.claims.find_one({"claim_id": claim_id}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    # Build timeline based on claim status
+    timeline = []
+    
+    # Submission
+    timeline.append({
+        "stage": "submitted",
+        "date": claim.get("created_at"),
+        "title": "Claim Submitted",
+        "description": f"Claim {claim['claim_number']} submitted to insurance",
+        "status": "completed",
+        "icon": "check"
+    })
+    
+    # Review
+    if claim["status"] in ["in_review", "paid", "denied", "appealed"]:
+        timeline.append({
+            "stage": "in_review",
+            "date": claim.get("created_at"),  # Would be separate timestamp
+            "title": "Under Review",
+            "description": "Insurance is reviewing your claim",
+            "status": "completed" if claim["status"] != "in_review" else "current",
+            "icon": "clock"
+        })
+    
+    # Payment/Denial
+    if claim["status"] == "paid":
+        timeline.append({
+            "stage": "paid",
+            "date": claim.get("updated_at"),
+            "title": "Claim Paid",
+            "description": f"Insurance paid ${claim['paid_amount']}. You owe ${claim['patient_owed']}",
+            "status": "completed",
+            "icon": "check"
+        })
+        # Estimated payment due
+        timeline.append({
+            "stage": "payment_due",
+            "date": (datetime.fromisoformat(claim.get("updated_at")) + timedelta(days=30)).isoformat(),
+            "title": "Payment Due",
+            "description": f"Pay your balance of ${claim['patient_owed']}",
+            "status": "pending",
+            "icon": "dollar"
+        })
+    elif claim["status"] == "denied":
+        timeline.append({
+            "stage": "denied",
+            "date": claim.get("updated_at"),
+            "title": "Claim Denied",
+            "description": "Your claim was denied. You can appeal this decision.",
+            "status": "current",
+            "icon": "alert"
+        })
+        timeline.append({
+            "stage": "appeal",
+            "date": None,
+            "title": "Appeal Deadline",
+            "description": "You have 180 days to appeal this denial",
+            "status": "pending",
+            "icon": "flag"
+        })
+    elif claim["status"] == "in_review":
+        # Estimated completion
+        estimated_completion = (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
+        timeline.append({
+            "stage": "decision",
+            "date": estimated_completion,
+            "title": "Decision Expected",
+            "description": "Estimated processing time: 10-14 days",
+            "status": "pending",
+            "icon": "calendar"
+        })
+    
+    return {
+        "claim_id": claim_id,
+        "claim_number": claim["claim_number"],
+        "current_status": claim["status"],
+        "timeline": timeline
+    }
+
 # Include router
 app.include_router(api_router)
 
