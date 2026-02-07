@@ -654,7 +654,7 @@ async def predict_denial(claim_id: str, user: Dict = Depends(get_current_user)):
         if days_since_service < 7:
             risk_score += 20
             risk_factors.append("Recent service - documentation may be incomplete")
-    except:
+    except (ValueError, TypeError):
         pass
     
     # Check if patient responsibility is very high
