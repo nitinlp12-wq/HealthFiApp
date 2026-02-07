@@ -9,6 +9,7 @@ export default function Sidebar({ user, onLogout }) {
   const patientLinks = [
     { to: "/patient/dashboard", icon: Home, label: "Dashboard" },
     { to: "/upload", icon: Upload, label: "Upload Documents" },
+    { to: "/patient/documents", icon: FileText, label: "My Documents" },
     { to: "/patient/claims", icon: BarChart3, label: "My Claims" },
     { to: "/patient/connections", icon: Link2, label: "Connections", badge: "Pro" },
     { to: "/notifications", icon: Bell, label: "Notifications" },
