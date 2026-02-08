@@ -606,6 +606,87 @@ async def mark_notification_read(notif_id: str, user: Dict = Depends(get_current
     )
     return {"status": "marked_read"}
 
+# Document Actions
+@api_router.delete("/documents/{doc_id}")
+async def delete_document(doc_id: str, user: Dict = Depends(get_current_user)):
+    """Delete a document"""
+    result = await db.documents.delete_one({"doc_id": doc_id, "user_id": user["user_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"message": "Document deleted"}
+
+@api_router.put("/documents/{doc_id}/manual-data")
+async def update_manual_data(doc_id: str, data: Dict, user: Dict = Depends(get_current_user)):
+    """Update document with manual data entry"""
+    await db.documents.update_one(
+        {"doc_id": doc_id, "user_id": user["user_id"]},
+        {"$set": {
+            "ocr_status": "completed",
+            "ocr_data": {
+                "billed_amount": data.get("billed_amount"),
+                "allowed_amount": data.get("allowed_amount"),
+                "paid_amount": data.get("paid_amount"),
+                "manually_entered": True
+            }
+        }}
+    )
+    return {"message": "Manual data saved"}
+
+@api_router.post("/documents/{doc_id}/generate-dispute")
+async def generate_dispute_letter(doc_id: str, user: Dict = Depends(get_current_user)):
+    """Generate dispute letter using LLM"""
+    doc = await db.documents.find_one({"doc_id": doc_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Use LLM to generate dispute letter
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"dispute_{doc_id}",
+        system_message="You are a professional medical billing advocate who writes clear, professional dispute letters."
+    ).with_model("openai", "gpt-5.1")
+    
+    prompt = f"""Generate a professional dispute letter for this medical billing discrepancy:
+    
+    Document: {doc.get('filename')}
+    Issue: {doc.get('ocr_data', {}).get('discrepancy', 'Billing discrepancy')}
+    
+    Include:
+    1. Professional greeting
+    2. Clear statement of the issue
+    3. Reference to specific amounts
+    4. Request for review and correction
+    5. Professional closing
+    
+    Keep it concise and professional."""
+    
+    user_message = UserMessage(text=prompt)
+    dispute_letter = await chat.send_message(user_message)
+    
+    return {"dispute_letter": dispute_letter}
+
+@api_router.post("/documents/{doc_id}/escalate")
+async def escalate_document(doc_id: str, data: Dict, user: Dict = Depends(get_current_user)):
+    """Escalate document issue to provider"""
+    doc = await db.documents.find_one({"doc_id": doc_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Create notification for escalation
+    notif = {
+        "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "user_id": user["user_id"],
+        "type": "Escalation Created",
+        "message": f"Escalation created for {doc['filename']}. Provider will be notified to review the discrepancy.",
+        "read": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.notifications.insert_one(notif)
+    
+    return {"message": "Escalation created", "notification_id": notif["notif_id"]}
+
 # Reconciliation Engine
 @api_router.post("/reconciliation/run")
 async def run_reconciliation(user: Dict = Depends(get_current_user)):
