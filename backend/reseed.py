@@ -144,7 +144,7 @@ def seed():
          "created_at": (datetime.now(timezone.utc) - timedelta(days=10)).isoformat(),
          "updated_at": datetime.now(timezone.utc).isoformat()},
         {"claim_id": f"claim_{uuid.uuid4().hex[:8]}", "patient_id": "ext_patient_003",
-         "provider_id": prov_uid, "payer_id": user_ids["pro.payer@example.com"],
+         "provider_id": prov_uid, "payer_id": "ext_payer_bluecross",
          "claim_number": "CLM-2024-5003", "service_date": "2024-02-12", "status": "paid",
          "billed_amount": 600.0, "allowed_amount": 480.0, "paid_amount": 384.0, "patient_owed": 96.0,
          "discrepancies": [],
