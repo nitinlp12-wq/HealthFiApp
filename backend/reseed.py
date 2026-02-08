@@ -63,8 +63,8 @@ def seed():
             {
                 "claim_id": f"claim_{uuid.uuid4().hex[:8]}",
                 "patient_id": uid,
-                "provider_id": user_ids.get("pro.provider@example.com", "prov_001"),
-                "payer_id": user_ids.get("pro.payer@example.com", "payer_001"),
+                "provider_id": "ext_provider_downtown",
+                "payer_id": "ext_payer_bluecross",
                 "claim_number": f"CLM-2024-{1001 + i}",
                 "service_date": sd,
                 "status": st,
