@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import Sidebar from "@/components/Sidebar";
 import { FileText, CheckCircle, AlertCircle, Clock, Upload, Download, Filter, Sparkles, RefreshCw, Archive, Loader2 } from "lucide-react";
@@ -380,6 +380,7 @@ export default function MyDocuments() {
               <Sparkles className="w-6 h-6 text-secondary" />
               AI Fix Assistant
             </DialogTitle>
+            <DialogDescription>Review and resolve document issues with AI-powered suggestions</DialogDescription>
           </DialogHeader>
           <div className="space-y-6 py-4">
             <div className="p-4 bg-secondary/5 border border-secondary/20 rounded-lg">
