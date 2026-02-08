@@ -43,7 +43,7 @@ export default function ReconciliationPage() {
     setRunning(true);
     toast.info("AI is analyzing your documents and claims...");
     try {
-      const res = await axios.post(`${API}/reconcile`, {}, { withCredentials: true });
+      const res = await axios.post(`${API}/reconciliation/run`, {}, { withCredentials: true });
       setResults(res.data);
       toast.success(`Reconciliation complete! ${res.data.reconciled} items analyzed, ${res.data.needs_review} need review.`);
       loadData();
