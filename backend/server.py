@@ -765,65 +765,151 @@ async def escalate_document(doc_id: str, data: Dict, user: Dict = Depends(get_cu
 # Reconciliation Engine
 @api_router.post("/reconciliation/run")
 async def run_reconciliation(user: Dict = Depends(get_current_user)):
-    """Run reconciliation engine on user's documents and claims"""
+    """AI-powered reconciliation engine - matches EOBs to bills and flags discrepancies"""
     try:
-        # Get user's documents and claims
-        documents = await db.documents.find({"user_id": user["user_id"], "ocr_status": "completed"}, {"_id": 0}).to_list(100)
-        claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        documents = await db.documents.find({"user_id": user["user_id"], "ocr_status": "completed"}, {"_id": 0, "file_data": 0}).to_list(100)
         
+        # Get claims based on role
+        if user["role"] == "patient":
+            claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        elif user["role"] == "provider":
+            claims = await db.claims.find({"provider_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        else:
+            claims = await db.claims.find({"payer_id": user["user_id"]}, {"_id": 0}).to_list(100)
+        
+        if not documents and not claims:
+            return {"total_documents": 0, "total_claims": 0, "reconciled": 0, "needs_review": 0, "results": []}
+        
+        # Prepare data summary for AI
+        docs_summary = []
+        for d in documents:
+            ocr = d.get("ocr_data") or {}
+            docs_summary.append({
+                "doc_id": d["doc_id"],
+                "filename": d["filename"],
+                "doc_type": d.get("doc_type", "unknown"),
+                "billed": ocr.get("billed_amount"),
+                "allowed": ocr.get("allowed_amount"),
+                "paid": ocr.get("paid_amount"),
+                "patient_name": ocr.get("patient_name"),
+                "provider_name": ocr.get("provider_name"),
+                "service_date": ocr.get("service_date"),
+            })
+        
+        claims_summary = []
+        for c in claims:
+            claims_summary.append({
+                "claim_id": c["claim_id"],
+                "claim_number": c.get("claim_number"),
+                "service_date": c.get("service_date"),
+                "status": c.get("status"),
+                "billed_amount": c.get("billed_amount"),
+                "allowed_amount": c.get("allowed_amount"),
+                "paid_amount": c.get("paid_amount"),
+                "patient_owed": c.get("patient_owed"),
+            })
+        
+        import json
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"recon_{user['user_id']}_{uuid.uuid4().hex[:6]}",
+            system_message="You are a healthcare billing reconciliation expert. Analyze documents and claims to find matches and discrepancies. Return ONLY valid JSON."
+        ).with_model("openai", "gpt-4o")
+        
+        prompt = f"""Analyze these healthcare documents and claims. Match documents to claims and find discrepancies.
+
+DOCUMENTS:
+{json.dumps(docs_summary, default=str)}
+
+CLAIMS:
+{json.dumps(claims_summary, default=str)}
+
+For each match or issue found, return a JSON array of objects with:
+- "claim_id": matched claim ID (or null)
+- "doc_id": matched document ID (or null)  
+- "match_confidence": 0-100
+- "discrepancies": array of {{"type": string, "description": string, "severity": "low"|"medium"|"high", "amount_difference": number or null}}
+- "recommendation": brief action item
+
+Types of discrepancies to check:
+1. Overbilling (billed > allowed by >20%)
+2. Underpayment (paid < allowed - expected copay)
+3. Duplicate charges
+4. Coding errors (mismatched service dates)
+5. Balance billing violations
+6. Missing documentation
+
+Return ONLY a JSON array, no markdown or explanation."""
+
+        user_message = UserMessage(text=prompt)
+        ai_result = await chat.send_message(user_message)
+        
+        # Parse AI response
+        try:
+            clean = ai_result.strip()
+            if clean.startswith("```"):
+                clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
+            ai_matches = json.loads(clean)
+        except (json.JSONDecodeError, IndexError):
+            ai_matches = []
+        
+        # Process results
         reconciliation_results = []
+        for match in ai_matches:
+            if not isinstance(match, dict):
+                continue
+            result = {
+                "result_id": f"recon_{uuid.uuid4().hex[:8]}",
+                "claim_id": match.get("claim_id"),
+                "doc_id": match.get("doc_id"),
+                "match_confidence": match.get("match_confidence", 0),
+                "discrepancies": match.get("discrepancies", []),
+                "recommendation": match.get("recommendation", ""),
+                "status": "needs_review" if match.get("discrepancies") else "matched",
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            reconciliation_results.append(result)
+            
+            # Update claim with discrepancies
+            if result["claim_id"] and result["discrepancies"]:
+                await db.claims.update_one(
+                    {"claim_id": result["claim_id"]},
+                    {"$set": {"discrepancies": result["discrepancies"], "reconciled_at": datetime.now(timezone.utc).isoformat()}}
+                )
         
-        # Simple rule-based matching
-        for doc in documents:
-            for claim in claims:
-                # Match based on similar amounts or dates
-                if doc.get("doc_type") == "eob":
-                    # Check for discrepancies
-                    discrepancies = []
-                    
-                    # Example: Check if billed vs allowed differs significantly
-                    if claim.get("billed_amount", 0) > claim.get("allowed_amount", 0) * 1.5:
-                        discrepancies.append({
-                            "type": "Potential Overbilling",
-                            "description": f"Billed ${claim['billed_amount']} but allowed ${claim['allowed_amount']}",
-                            "severity": "medium"
-                        })
-                    
-                    # Check if patient responsibility is unusually high
-                    if claim.get("patient_owed", 0) > claim.get("billed_amount", 0) * 0.5:
-                        discrepancies.append({
-                            "type": "High Patient Responsibility",
-                            "description": f"Patient owes ${claim['patient_owed']} which is >50% of billed amount",
-                            "severity": "high"
-                        })
-                    
-                    if discrepancies:
-                        reconciliation_results.append({
-                            "claim_id": claim["claim_id"],
-                            "claim_number": claim["claim_number"],
-                            "document_id": doc["doc_id"],
-                            "document_name": doc["filename"],
-                            "discrepancies": discrepancies,
-                            "status": "needs_review"
-                        })
+        # Store reconciliation run
+        recon_run = {
+            "run_id": f"run_{uuid.uuid4().hex[:8]}",
+            "user_id": user["user_id"],
+            "total_documents": len(documents),
+            "total_claims": len(claims),
+            "results": reconciliation_results,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.reconciliation_runs.insert_one(recon_run)
         
-        # Update claims with reconciliation results
-        for result in reconciliation_results:
-            await db.claims.update_one(
-                {"claim_id": result["claim_id"]},
-                {"$set": {"discrepancies": result["discrepancies"]}}
-            )
+        needs_review = len([r for r in reconciliation_results if r["status"] == "needs_review"])
         
         return {
+            "run_id": recon_run["run_id"],
             "total_documents": len(documents),
             "total_claims": len(claims),
             "reconciled": len(reconciliation_results),
-            "needs_review": len([r for r in reconciliation_results if r["status"] == "needs_review"]),
+            "needs_review": needs_review,
             "results": reconciliation_results
         }
     except Exception as e:
         logging.error(f"Reconciliation error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/reconciliation/history")
+async def get_reconciliation_history(user: Dict = Depends(get_current_user)):
+    """Get past reconciliation runs"""
+    runs = await db.reconciliation_runs.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(20)
+    return runs
 
 # Denial Prediction
 @api_router.post("/claims/{claim_id}/predict-denial")
