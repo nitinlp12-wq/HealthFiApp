@@ -682,6 +682,7 @@ async def retry_ocr(doc_id: str, user: Dict = Depends(get_current_user)):
                 "extracted_at": datetime.now(timezone.utc).isoformat()
             }
             await db.ocr_extractions.insert_one(extraction)
+            extraction.pop("_id", None)
             await db.documents.update_one(
                 {"doc_id": doc_id},
                 {"$set": {"ocr_status": "completed", "ocr_data": extraction}}
