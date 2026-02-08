@@ -484,7 +484,7 @@ async def explain_claim(claim_id: str, user: Dict = Depends(get_current_user)):
         api_key=EMERGENT_LLM_KEY,
         session_id=f"explain_{claim_id}",
         system_message="You are a compassionate healthcare billing advisor who explains complex insurance and billing details in simple, empathetic language."
-    ).with_model("openai", "gpt-5.1")
+    ).with_model("openai", "gpt-4o")
     
     prompt = f"""Please explain this medical claim to a patient in simple, empathetic language:
     
