@@ -39,6 +39,7 @@ function AppRouter() {
       <Route path="/claims/:claimId" element={<ClaimDetail />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
     </Routes>
   );
 }
