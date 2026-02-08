@@ -979,6 +979,170 @@ async def get_claim_timeline(claim_id: str, user: Dict = Depends(get_current_use
         "timeline": timeline
     }
 
+# Connections & Integrations
+AVAILABLE_CONNECTIONS = {
+    "insurance": [
+        {"id": "bluecross", "name": "BlueCross BlueShield", "type": "Insurance", "description": "Auto-fetch EOBs and eligibility"},
+        {"id": "aetna", "name": "Aetna", "type": "Insurance", "description": "Auto-fetch EOBs and claims"},
+        {"id": "cigna", "name": "Cigna", "type": "Insurance", "description": "Auto-fetch EOBs and benefits"},
+        {"id": "united", "name": "UnitedHealthcare", "type": "Insurance", "description": "Auto-fetch EOBs and eligibility"},
+        {"id": "humana", "name": "Humana", "type": "Insurance", "description": "Auto-fetch EOBs and claims"},
+        {"id": "kaiser", "name": "Kaiser Permanente", "type": "Insurance", "description": "Auto-fetch EOBs and benefits"},
+    ],
+    "providers": [
+        {"id": "mychart", "name": "MyChart (Epic)", "type": "Provider Portal", "description": "Access medical records and bills"},
+        {"id": "followmyhealth", "name": "FollowMyHealth", "type": "Provider Portal", "description": "View bills and statements"},
+        {"id": "patient_fusion", "name": "Patient Fusion", "type": "Provider Portal", "description": "Access billing information"},
+        {"id": "cerner", "name": "Cerner Health", "type": "Provider Portal", "description": "View medical records and bills"},
+        {"id": "athena", "name": "athenahealth", "type": "Provider Portal", "description": "Access patient portal"},
+    ]
+}
+
+@api_router.get("/connections")
+async def get_connections(user: Dict = Depends(get_current_user)):
+    """Get user's connections and available integrations"""
+    user_connections = await db.connections.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).to_list(100)
+    connected_ids = {c["connection_id"] for c in user_connections}
+    
+    insurance = []
+    for conn in AVAILABLE_CONNECTIONS["insurance"]:
+        insurance.append({
+            **conn,
+            "connected": conn["id"] in connected_ids,
+            "connected_at": next((c.get("connected_at") for c in user_connections if c["connection_id"] == conn["id"]), None),
+            "auto_sync": next((c.get("auto_sync", False) for c in user_connections if c["connection_id"] == conn["id"]), False),
+        })
+    
+    providers = []
+    for conn in AVAILABLE_CONNECTIONS["providers"]:
+        providers.append({
+            **conn,
+            "connected": conn["id"] in connected_ids,
+            "connected_at": next((c.get("connected_at") for c in user_connections if c["connection_id"] == conn["id"]), None),
+            "auto_sync": next((c.get("auto_sync", False) for c in user_connections if c["connection_id"] == conn["id"]), False),
+        })
+    
+    # Get sync settings
+    sync_settings = await db.sync_settings.find_one(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ) or {"auto_eob_fetch": False, "auto_bill_fetch": False, "auto_reconciliation": False}
+    
+    return {
+        "insurance": insurance,
+        "providers": providers,
+        "sync_settings": sync_settings,
+        "total_connected": len(connected_ids)
+    }
+
+@api_router.post("/connections/{connection_id}/connect")
+async def connect_integration(connection_id: str, user: Dict = Depends(get_current_user)):
+    """Connect to an insurance payer or provider portal"""
+    if user.get("tier") not in ["pro", "enterprise"]:
+        raise HTTPException(status_code=403, detail="Pro plan required for connections")
+    
+    # Verify connection_id is valid
+    all_connections = AVAILABLE_CONNECTIONS["insurance"] + AVAILABLE_CONNECTIONS["providers"]
+    valid_conn = next((c for c in all_connections if c["id"] == connection_id), None)
+    if not valid_conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    
+    # Check if already connected
+    existing = await db.connections.find_one({
+        "user_id": user["user_id"],
+        "connection_id": connection_id
+    })
+    if existing:
+        raise HTTPException(status_code=400, detail="Already connected")
+    
+    conn_doc = {
+        "user_id": user["user_id"],
+        "connection_id": connection_id,
+        "connection_name": valid_conn["name"],
+        "connection_type": valid_conn["type"],
+        "status": "active",
+        "auto_sync": True,
+        "connected_at": datetime.now(timezone.utc).isoformat(),
+        "last_sync": None
+    }
+    await db.connections.insert_one(conn_doc)
+    
+    # Create notification
+    notif = {
+        "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "user_id": user["user_id"],
+        "type": "Connection Established",
+        "message": f"Successfully connected to {valid_conn['name']}. Auto-sync is enabled.",
+        "read": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.notifications.insert_one(notif)
+    
+    return {"message": f"Connected to {valid_conn['name']}", "connection": {**conn_doc, "_id": None}}
+
+@api_router.delete("/connections/{connection_id}")
+async def disconnect_integration(connection_id: str, user: Dict = Depends(get_current_user)):
+    """Disconnect from an integration"""
+    result = await db.connections.delete_one({
+        "user_id": user["user_id"],
+        "connection_id": connection_id
+    })
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    
+    return {"message": "Disconnected successfully"}
+
+@api_router.post("/connections/{connection_id}/sync")
+async def sync_connection(connection_id: str, user: Dict = Depends(get_current_user)):
+    """Manually trigger a sync for a connection"""
+    conn = await db.connections.find_one({
+        "user_id": user["user_id"],
+        "connection_id": connection_id
+    }, {"_id": 0})
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    
+    # Simulate sync - in production this would call the actual API
+    await db.connections.update_one(
+        {"user_id": user["user_id"], "connection_id": connection_id},
+        {"$set": {"last_sync": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    notif = {
+        "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
+        "user_id": user["user_id"],
+        "type": "Sync Complete",
+        "message": f"Sync completed for {conn['connection_name']}. No new documents found.",
+        "read": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.notifications.insert_one(notif)
+    
+    return {"message": f"Sync completed for {conn['connection_name']}", "last_sync": datetime.now(timezone.utc).isoformat()}
+
+@api_router.put("/connections/sync-settings")
+async def update_sync_settings(data: Dict, user: Dict = Depends(get_current_user)):
+    """Update auto-sync settings"""
+    if user.get("tier") not in ["pro", "enterprise"]:
+        raise HTTPException(status_code=403, detail="Pro plan required")
+    
+    settings = {
+        "user_id": user["user_id"],
+        "auto_eob_fetch": data.get("auto_eob_fetch", False),
+        "auto_bill_fetch": data.get("auto_bill_fetch", False),
+        "auto_reconciliation": data.get("auto_reconciliation", False),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.sync_settings.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": settings},
+        upsert=True
+    )
+    return {"message": "Sync settings updated"}
+
 # Include router
 app.include_router(api_router)
 
