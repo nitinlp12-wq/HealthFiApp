@@ -16,6 +16,9 @@ import SettingsPage from "@/pages/SettingsPage";
 import MyDocuments from "@/pages/MyDocuments";
 import NotificationsPage from "@/pages/NotificationsPage";
 import ClaimsPage from "@/pages/ClaimsPage";
+import ReconciliationPage from "@/pages/ReconciliationPage";
+import DisputesPage from "@/pages/DisputesPage";
+import DisputeDetail from "@/pages/DisputeDetail";
 
 function AppRouter() {
   const location = useLocation();
