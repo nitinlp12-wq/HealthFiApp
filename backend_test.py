@@ -9,7 +9,7 @@ import base64
 import os
 
 class HealthFinanceAPITester:
-    def __init__(self, base_url="https://healthfinance-ai.preview.emergentagent.com/api"):
+    def __init__(self, base_url="https://claimfix-dev.preview.emergentagent.com/api"):
         self.base_url = base_url
         self.session_token = None
         self.user_data = None
