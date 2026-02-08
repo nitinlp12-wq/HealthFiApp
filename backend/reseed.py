@@ -137,7 +137,7 @@ def seed():
          "created_at": (datetime.now(timezone.utc) - timedelta(days=20)).isoformat(),
          "updated_at": (datetime.now(timezone.utc) - timedelta(days=15)).isoformat()},
         {"claim_id": f"claim_{uuid.uuid4().hex[:8]}", "patient_id": "ext_patient_002",
-         "provider_id": prov_uid, "payer_id": user_ids["pro.payer@example.com"],
+         "provider_id": prov_uid, "payer_id": "ext_payer_aetna",
          "claim_number": "CLM-2024-5002", "service_date": "2024-02-05", "status": "in_review",
          "billed_amount": 850.0, "allowed_amount": 720.0, "paid_amount": 0.0, "patient_owed": 0.0,
          "discrepancies": [],
