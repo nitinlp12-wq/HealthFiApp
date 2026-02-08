@@ -20,7 +20,7 @@ export default function PatientDashboard() {
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [location.key]);
 
   const loadDashboard = async () => {
     try {
