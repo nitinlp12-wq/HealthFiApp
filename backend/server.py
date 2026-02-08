@@ -402,6 +402,9 @@ async def upload_document(
         }
         await db.ocr_extractions.insert_one(extraction)
         
+        # Remove _id added by MongoDB insert before storing in document
+        extraction.pop("_id", None)
+        
         # Update document status
         await db.documents.update_one(
             {"doc_id": doc_id},
