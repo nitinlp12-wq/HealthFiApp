@@ -225,7 +225,7 @@ async def register(req: RegisterRequest):
 
 @api_router.post("/auth/login")
 async def login(req: LoginRequest):
-    user_doc = await db.users.find_one({"email": req.email})
+    user_doc = await db.users.find_one({"email": req.email}, {"_id": 0})
     if not user_doc:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
