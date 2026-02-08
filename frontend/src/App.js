@@ -15,6 +15,7 @@ import ProfilePage from "@/pages/ProfilePage";
 import SettingsPage from "@/pages/SettingsPage";
 import MyDocuments from "@/pages/MyDocuments";
 import NotificationsPage from "@/pages/NotificationsPage";
+import ClaimsPage from "@/pages/ClaimsPage";
 
 function AppRouter() {
   const location = useLocation();
