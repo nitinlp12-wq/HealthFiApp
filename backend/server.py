@@ -178,7 +178,7 @@ async def root():
 @api_router.post("/auth/register")
 async def register(req: RegisterRequest):
     # Check if user exists
-    existing = await db.users.find_one({"email": req.email})
+    existing = await db.users.find_one({"email": req.email}, {"_id": 0})
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
     
