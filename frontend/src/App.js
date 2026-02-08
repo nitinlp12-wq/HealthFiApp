@@ -38,6 +38,9 @@ function AppRouter() {
       <Route path="/patient/documents" element={<MyDocuments />} />
       <Route path="/patient/connections" element={<PatientConnections />} />
       <Route path="/patient/claims" element={<ClaimsPage />} />
+      <Route path="/patient/reconciliation" element={<ReconciliationPage />} />
+      <Route path="/disputes" element={<DisputesPage />} />
+      <Route path="/disputes/:disputeId" element={<DisputeDetail />} />
       <Route path="/provider/dashboard" element={<ProviderDashboard />} />
       <Route path="/provider/work-queue" element={<ProviderDashboard />} />
       <Route path="/provider/connections" element={<PatientConnections />} />
