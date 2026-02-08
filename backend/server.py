@@ -426,14 +426,14 @@ async def get_documents(user: Dict = Depends(get_current_user)):
             {"user_id": user["user_id"]}, 
             {"_id": 0, "file_data": 0}
         ).to_list(100)
-        # Ensure all datetime objects are strings
         for doc in docs:
             if isinstance(doc.get("upload_date"), datetime):
                 doc["upload_date"] = doc["upload_date"].isoformat()
-            # Clean ocr_data if present
             if doc.get("ocr_data") and isinstance(doc["ocr_data"], dict):
-                # Remove any ObjectId fields
-                doc["ocr_data"] = {k: v for k, v in doc["ocr_data"].items() if not str(type(v)).startswith("<class 'bson")}
+                doc["ocr_data"].pop("_id", None)
+                for k, v in list(doc["ocr_data"].items()):
+                    if hasattr(v, '__str__') and 'ObjectId' in str(type(v)):
+                        doc["ocr_data"][k] = str(v)
         return docs
     except Exception as e:
         logging.error(f"Get documents error: {e}")
