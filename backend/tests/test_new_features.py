@@ -41,8 +41,8 @@ class TestReconciliationEndpoints:
             print(f"  - Latest run: {run['run_id']}")
     
     def test_reconciliation_run_endpoint(self):
-        """POST /api/reconcile - Run AI reconciliation (may timeout, just check endpoint accepts)"""
-        response = requests.post(f"{BASE_URL}/api/reconcile", json={}, headers=self.headers, timeout=15)
+        """POST /api/reconciliation/run - Run AI reconciliation (may timeout, just check endpoint accepts)"""
+        response = requests.post(f"{BASE_URL}/api/reconciliation/run", json={}, headers=self.headers, timeout=30)
         # Should return 200 or a structured result
         assert response.status_code == 200
         data = response.json()
