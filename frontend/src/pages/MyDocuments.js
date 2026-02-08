@@ -461,10 +461,10 @@ export default function MyDocuments() {
                       <Button size="sm" className="bg-secondary text-secondary-foreground hover:bg-secondary/90 rounded-full" onClick={handleGenerateDispute}>
                         Generate Dispute Letter
                       </Button>
-                      <Button size="sm" variant="outline" className="rounded-full">
+                      <Button size="sm" variant="outline" className="rounded-full" onClick={handleAcceptAdjustment}>
                         Accept Adjustment
                       </Button>
-                      <Button size="sm" variant="outline" className="rounded-full">
+                      <Button size="sm" variant="outline" className="rounded-full" onClick={handleEscalate}>
                         Escalate to Provider
                       </Button>
                     </div>
