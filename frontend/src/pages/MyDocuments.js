@@ -440,7 +440,7 @@ export default function MyDocuments() {
                       <Button size="sm" variant="outline" className="rounded-full" onClick={handleManualEntry}>
                         Manual Entry
                       </Button>
-                      <Button size="sm" variant="ghost" className="rounded-full">
+                      <Button size="sm" variant="ghost" className="rounded-full" onClick={handleSkipForNow}>
                         Skip for now
                       </Button>
                     </div>
