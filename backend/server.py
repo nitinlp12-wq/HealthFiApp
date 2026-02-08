@@ -1085,7 +1085,7 @@ async def connect_integration(connection_id: str, user: Dict = Depends(get_curre
     }
     await db.notifications.insert_one(notif)
     
-    return {"message": f"Connected to {valid_conn['name']}", "connection": {**conn_doc, "_id": None}}
+    return {"message": f"Connected to {valid_conn['name']}", "connection_id": connection_id}
 
 @api_router.delete("/connections/{connection_id}")
 async def disconnect_integration(connection_id: str, user: Dict = Depends(get_current_user)):
