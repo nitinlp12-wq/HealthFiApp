@@ -8,7 +8,7 @@ Build an AI-powered, multi-tenant healthcare finance platform for the USA servin
 - **Backend**: FastAPI (Python)
 - **Database**: MongoDB
 - **AI/OCR**: Google Gemini Vision (via Emergent LLM Key)
-- **LLM**: OpenAI GPT-4o (via Emergent LLM Key) for dispute letters & insurance explanations
+- **LLM**: OpenAI GPT-4o (via Emergent LLM Key) for reconciliation, denial prediction, explanations, dispute letters
 - **Auth**: JWT session-based + Emergent Google OAuth
 
 ## Test Accounts (password: DemoPass123)
@@ -19,54 +19,77 @@ Build an AI-powered, multi-tenant healthcare finance platform for the USA servin
 | pro.provider@example.com | Provider | Pro |
 | pro.payer@example.com | Payer | Pro |
 
-## Implemented Features (as of Feb 2025)
+## Implemented Features
 
-### Authentication
-- [x] Email/password registration and login
-- [x] JWT session-based auth with 7-day expiry
-- [x] Google OAuth via Emergent Auth (button + callback flow)
-- [x] Role-based access control (patient, provider, payer)
-- [x] Session persistence across navigation and page reloads
-- [x] Session persistence after document upload (P0 bug fixed)
+### Phase 1 - Core Intelligence (COMPLETE)
+- [x] **AI Reconciliation Engine** - GPT-4o matches EOBs to bills, detects overbilling, underpayment, duplicate charges, coding errors, balance billing
+- [x] **AI Denial Prediction** - Risk scoring (0-100) with factors, recommendations, appeal success probability
+- [x] **AR Aging Dashboard** - Provider view of outstanding receivables by age buckets (0-30, 31-60, 61-90, 90+ days)
+- [x] **Predictive Alerts** - Patient alerts for appeal deadlines, payment due, savings opportunities, denial risks
 
-### Patient Features
-- [x] Dashboard with financial summary (You Owe, Insurance Paid, Total Billed, Documents count)
-- [x] Dashboard updates after document upload (location.key refresh)
-- [x] Deductible progress tracker
-- [x] Recent Documents widget with status badges
-- [x] Notifications widget
-- [x] Recent Claims with status
-- [x] My Documents page with Document Health Score, filters, search
-- [x] AI Fix Assistant modal (Re-upload, Manual Entry, Skip, Generate Dispute Letter, Accept Adjustment, Escalate)
-- [x] My Claims page with summary cards and status filter
-- [x] Connections page - Connect/Disconnect/Sync with 6 insurance payers and 5 provider portals
-- [x] Auto-sync settings (EOB fetch, bill fetch, auto-reconciliation) - Pro only
-- [x] Notifications page with mark-as-read
-- [x] Document upload with OCR processing via Gemini Vision
-- [x] Free tier restrictions (connections disabled, Pro upgrade banner)
+### Phase 2 - Workflows & Collaboration (COMPLETE)
+- [x] **Dispute Resolution** - Create, message, resolve/reject disputes between patients/providers/payers
+- [x] **Claim Journey Timeline** - Visual timeline showing claim lifecycle stages
+- [x] **Payment Processing** - Patient can pay claims via Card/HSA/FSA (simulated)
 
-### Provider Features
-- [x] Dashboard with Outstanding Balance, Total Claims, Denied Claims, Pending Claims
-- [x] Work Queue view
-- [x] Connections/Integrations page
+### Phase 3 - Integrations & Compliance (COMPLETE)
+- [x] **FHIR/HL7 Compliance** - R4 resources: Patient, Claim, ExplanationOfBenefit
+- [x] **EHR Connections** - Epic MyChart, Cerner, athenahealth (stub connections)
+- [x] **Connections & Integrations** - 6 insurance payers + 5 provider portals with connect/disconnect/sync
 
-### Payer Features
-- [x] Dashboard with Claims Processed, Total Paid, Total Billed, Denial Rate
-- [x] Recent Claims table, Top Denial Reasons
-- [x] Analytics view
-- [x] Connections/Integrations page
+### Core Platform Features (COMPLETE)
+- [x] Email/password + Google OAuth authentication
+- [x] Role-based dashboards (Patient, Provider, Payer)
+- [x] Document upload with OCR via Gemini Vision
+- [x] AI Fix Assistant (Re-upload, Manual Entry, Dispute, Accept, Escalate)
+- [x] Claims management with filters and status tracking
+- [x] Notifications with mark-as-read
+- [x] Auto-sync settings for Pro users
 
-## Upcoming Tasks (P1-P2)
-- [ ] Real reconciliation engine (match EOBs to bills, flag discrepancies)
-- [ ] Provider-payer dispute resolution workflow
-- [ ] Denial prediction scoring for providers
-- [ ] AR aging dashboard for providers
-- [ ] Real eligibility verification
+## API Endpoints
+### Auth
+- POST /api/auth/register, /api/auth/login, /api/auth/logout, /api/auth/session, GET /api/auth/me
 
-## Future/Backlog (P3+)
-- [ ] Pre-built EHR integrations (Epic MyChart, Cerner, Athenahealth)
-- [ ] FHIR/HL7 compliance
-- [ ] Claim journey timeline visualization
-- [ ] Predictive alerts for patients
-- [ ] Payment integration (Apple/Google Pay, HSA/FSA)
-- [ ] SSO for enterprise tier
+### Documents
+- GET/POST /api/documents, POST /api/documents/upload
+- PUT/DELETE /api/documents/{id}, PUT /api/documents/{id}/manual-data
+- POST /api/documents/{id}/retry-ocr, /api/documents/{id}/generate-dispute, /api/documents/{id}/escalate
+
+### Claims & Reconciliation
+- GET /api/claims, GET /api/claims/{id}, POST /api/claims/{id}/explain, POST /api/claims/{id}/predict-denial
+- GET /api/claims/{id}/timeline
+- POST /api/reconciliation/run, GET /api/reconciliation/history
+
+### Disputes
+- GET/POST /api/disputes, GET /api/disputes/{id}
+- POST /api/disputes/{id}/message, PUT /api/disputes/{id}/resolve
+
+### Dashboards
+- GET /api/patient/dashboard, /api/patient/alerts
+- GET /api/provider/dashboard, /api/provider/ar-aging, POST /api/provider/predict-denials
+- GET /api/payer/dashboard
+
+### Connections & Integrations
+- GET /api/connections, POST /api/connections/{id}/connect, DELETE /api/connections/{id}
+- POST /api/connections/{id}/sync, PUT /api/connections/sync-settings
+- GET /api/ehr/available, POST /api/ehr/{id}/connect
+
+### FHIR
+- GET /api/fhir/patient/{id}, /api/fhir/claim/{id}, /api/fhir/eob/{id}
+
+### Payments
+- GET /api/payments/summary, POST /api/payments/make
+
+## Simulated/Stub Features
+- Payment processing (no real Stripe - simulated)
+- EHR connections (stub - don't pull real data from Epic/Cerner)
+- Connection sync (simulated data pull)
+- FHIR endpoints (read-only, correct format)
+
+## Potential Future Enhancements
+- Real Stripe payment integration
+- Live EHR data pull via FHIR APIs
+- Batch document processing
+- Multi-language support
+- Mobile app
+- SSO/SAML for enterprise
