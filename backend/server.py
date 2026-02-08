@@ -279,7 +279,7 @@ async def get_session(session_id: str = Header(alias="X-Session-ID"), response: 
         data = resp.json()
         
         # Find or create user
-        user_doc = await db.users.find_one({"email": data["email"]})
+        user_doc = await db.users.find_one({"email": data["email"]}, {"_id": 0})
         if not user_doc:
             # Create new user from Google auth
             user_id = f"user_{uuid.uuid4().hex[:12]}"
