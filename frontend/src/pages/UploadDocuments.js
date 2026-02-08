@@ -64,9 +64,9 @@ export default function UploadDocuments() {
       toast.success(`${files.length} document(s) uploaded successfully! AI is processing...`);
       setFiles([]);
       
-      // Navigate back to dashboard after brief delay
+      // Navigate to dashboard to see updated data
       setTimeout(() => {
-        navigate(-1);
+        navigate("/patient/dashboard", { replace: true });
       }, 1500);
     } catch (error) {
       console.error("Upload error:", error);
