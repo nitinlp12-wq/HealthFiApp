@@ -615,6 +615,24 @@ async def delete_document(doc_id: str, user: Dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Document not found")
     return {"message": "Document deleted"}
 
+@api_router.put("/documents/{doc_id}")
+async def update_document(doc_id: str, data: Dict, user: Dict = Depends(get_current_user)):
+    """Update document status/data"""
+    doc = await db.documents.find_one({"doc_id": doc_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    update_fields = {}
+    if "ocr_status" in data:
+        update_fields["ocr_status"] = data["ocr_status"]
+    if "status" in data:
+        update_fields["status"] = data["status"]
+    if update_fields:
+        await db.documents.update_one(
+            {"doc_id": doc_id, "user_id": user["user_id"]},
+            {"$set": update_fields}
+        )
+    return {"message": "Document updated"}
+
 @api_router.put("/documents/{doc_id}/manual-data")
 async def update_manual_data(doc_id: str, data: Dict, user: Dict = Depends(get_current_user)):
     """Update document with manual data entry"""
@@ -632,35 +650,83 @@ async def update_manual_data(doc_id: str, data: Dict, user: Dict = Depends(get_c
     )
     return {"message": "Manual data saved"}
 
+@api_router.post("/documents/{doc_id}/retry-ocr")
+async def retry_ocr(doc_id: str, user: Dict = Depends(get_current_user)):
+    """Retry OCR processing on a document"""
+    doc = await db.documents.find_one({"doc_id": doc_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    await db.documents.update_one(
+        {"doc_id": doc_id},
+        {"$set": {"ocr_status": "processing"}}
+    )
+    # Re-run OCR if file data exists
+    if doc.get("file_data"):
+        try:
+            chat = LlmChat(
+                api_key=EMERGENT_LLM_KEY,
+                session_id=f"ocr_retry_{doc_id}",
+                system_message="You are an expert at extracting healthcare billing information from EOBs, medical bills, and remittance advice documents."
+            ).with_model("gemini", "gemini-2.5-flash")
+            image_content = ImageContent(image_base64=doc["file_data"])
+            prompt = """Extract all key healthcare billing information from this document. Return as JSON with these fields: patient_name, patient_id, provider_name, provider_npi, payer_name, service_date, claim_number, cpt_codes, icd_codes, billed_amount, allowed_amount, paid_by_insurance, patient_responsibility, deductible, copay, coinsurance. Use null for missing fields."""
+            user_message = UserMessage(text=prompt, file_contents=[image_content])
+            ocr_result = await chat.send_message(user_message)
+            extraction = {
+                "extraction_id": f"ext_{uuid.uuid4().hex[:12]}",
+                "doc_id": doc_id,
+                "raw_text": ocr_result,
+                "extracted_at": datetime.now(timezone.utc).isoformat()
+            }
+            await db.ocr_extractions.insert_one(extraction)
+            await db.documents.update_one(
+                {"doc_id": doc_id},
+                {"$set": {"ocr_status": "completed", "ocr_data": extraction}}
+            )
+            return {"message": "OCR re-processed successfully", "status": "completed"}
+        except Exception as e:
+            await db.documents.update_one(
+                {"doc_id": doc_id},
+                {"$set": {"ocr_status": "failed"}}
+            )
+            return {"message": f"OCR retry failed: {str(e)}", "status": "failed"}
+    else:
+        await db.documents.update_one(
+            {"doc_id": doc_id},
+            {"$set": {"ocr_status": "failed"}}
+        )
+        return {"message": "No file data available for OCR retry", "status": "failed"}
+
 @api_router.post("/documents/{doc_id}/generate-dispute")
 async def generate_dispute_letter(doc_id: str, user: Dict = Depends(get_current_user)):
     """Generate dispute letter using LLM"""
-    doc = await db.documents.find_one({"doc_id": doc_id}, {"_id": 0})
+    doc = await db.documents.find_one({"doc_id": doc_id, "user_id": user["user_id"]}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    
-    # Use LLM to generate dispute letter
-    from emergentintegrations.llm.chat import LlmChat, UserMessage
     
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
         session_id=f"dispute_{doc_id}",
         system_message="You are a professional medical billing advocate who writes clear, professional dispute letters."
-    ).with_model("openai", "gpt-5.1")
+    ).with_model("openai", "gpt-4o")
     
+    ocr_data = doc.get('ocr_data', {}) or {}
     prompt = f"""Generate a professional dispute letter for this medical billing discrepancy:
     
     Document: {doc.get('filename')}
-    Issue: {doc.get('ocr_data', {}).get('discrepancy', 'Billing discrepancy')}
+    Document Type: {doc.get('doc_type', 'medical document')}
+    Billed Amount: ${ocr_data.get('billed_amount', 'Unknown')}
+    Allowed Amount: ${ocr_data.get('allowed_amount', 'Unknown')}
+    Paid Amount: ${ocr_data.get('paid_amount', 'Unknown')}
     
     Include:
     1. Professional greeting
-    2. Clear statement of the issue
-    3. Reference to specific amounts
-    4. Request for review and correction
-    5. Professional closing
+    2. Clear statement of the billing discrepancy
+    3. Reference to specific amounts and dates
+    4. Request for itemized review and correction
+    5. Professional closing with contact information placeholder
     
-    Keep it concise and professional."""
+    Keep it concise, professional, and ready to send."""
     
     user_message = UserMessage(text=prompt)
     dispute_letter = await chat.send_message(user_message)
@@ -670,11 +736,16 @@ async def generate_dispute_letter(doc_id: str, user: Dict = Depends(get_current_
 @api_router.post("/documents/{doc_id}/escalate")
 async def escalate_document(doc_id: str, data: Dict, user: Dict = Depends(get_current_user)):
     """Escalate document issue to provider"""
-    doc = await db.documents.find_one({"doc_id": doc_id}, {"_id": 0})
+    doc = await db.documents.find_one({"doc_id": doc_id, "user_id": user["user_id"]}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    # Create notification for escalation
+    # Update document status
+    await db.documents.update_one(
+        {"doc_id": doc_id},
+        {"$set": {"status": "escalated"}}
+    )
+    
     notif = {
         "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
         "user_id": user["user_id"],
