@@ -96,18 +96,122 @@ export default function MyDocuments() {
 
   const handleReupload = async () => {
     setShowAIFix(false);
-    toast.success("Please upload a clearer version of the document");
+    toast.success("Redirecting to upload page...");
+    // Delete the failed document
+    if (selectedDoc) {
+      try {
+        await axios.delete(`${API}/documents/${selectedDoc.doc_id}`, { withCredentials: true });
+        toast.info(`Removed ${selectedDoc.filename} - please upload a clearer version`);
+      } catch (error) {
+        console.error("Delete error:", error);
+      }
+    }
     navigate("/upload");
   };
 
-  const handleManualEntry = () => {
+  const handleManualEntry = async () => {
     setShowAIFix(false);
-    toast.info("Manual entry feature coming soon!");
+    if (!selectedDoc) return;
+    
+    // Prompt for manual data entry
+    const billed = prompt("Enter billed amount (e.g., 450.00):");
+    const allowed = prompt("Enter allowed amount (e.g., 350.00):");
+    const paid = prompt("Enter insurance paid amount (e.g., 280.00):");
+    
+    if (billed && allowed && paid) {
+      try {
+        // Update document with manual data
+        await axios.put(`${API}/documents/${selectedDoc.doc_id}/manual-data`, {
+          billed_amount: parseFloat(billed),
+          allowed_amount: parseFloat(allowed),
+          paid_amount: parseFloat(paid)
+        }, { withCredentials: true });
+        
+        toast.success("Manual data saved! Document updated.");
+        // Reload documents
+        loadData();
+      } catch (error) {
+        console.error("Manual entry error:", error);
+        toast.error("Failed to save manual data");
+      }
+    } else {
+      toast.info("Manual entry cancelled");
+    }
   };
 
-  const handleGenerateDispute = () => {
+  const handleGenerateDispute = async () => {
     setShowAIFix(false);
-    toast.success("Dispute letter generated! Check your documents.");
+    if (!selectedDoc) return;
+    
+    toast.info("Generating dispute letter with AI...");
+    
+    try {
+      const response = await axios.post(`${API}/documents/${selectedDoc.doc_id}/generate-dispute`, {}, 
+        { withCredentials: true }
+      );
+      
+      // Show the generated letter in a new modal or download
+      const disputeLetter = response.data.dispute_letter;
+      
+      // Create a downloadable file
+      const blob = new Blob([disputeLetter], { type: 'text/plain' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Dispute_Letter_${selectedDoc.filename}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      toast.success("Dispute letter generated and downloaded!");
+    } catch (error) {
+      console.error("Dispute generation error:", error);
+      toast.error("Failed to generate dispute letter");
+    }
+  };
+  
+  const handleAcceptAdjustment = async () => {
+    setShowAIFix(false);
+    if (!selectedDoc) return;
+    
+    try {
+      // Mark document as accepted
+      await axios.put(`${API}/documents/${selectedDoc.doc_id}`, {
+        status: "accepted",
+        ocr_status: "completed"
+      }, { withCredentials: true });
+      
+      toast.success("Adjustment accepted. Document marked as resolved.");
+      loadData();
+    } catch (error) {
+      console.error("Accept error:", error);
+      toast.error("Failed to accept adjustment");
+    }
+  };
+  
+  const handleEscalate = async () => {
+    setShowAIFix(false);
+    if (!selectedDoc) return;
+    
+    toast.info("Creating escalation to provider...");
+    
+    try {
+      const response = await axios.post(`${API}/documents/${selectedDoc.doc_id}/escalate`, {
+        escalation_type: "provider",
+        message: `Discrepancy found in ${selectedDoc.filename}. Please review.`
+      }, { withCredentials: true });
+      
+      toast.success("Escalation sent to provider. You'll be notified of their response.");
+    } catch (error) {
+      console.error("Escalation error:", error);
+      toast.error("Failed to escalate to provider");
+    }
+  };
+  
+  const handleSkipForNow = () => {
+    setShowAIFix(false);
+    toast.info("Skipped. You can fix this document later from My Documents page.");
   };
 
   if (loading) {
