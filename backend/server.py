@@ -914,73 +914,488 @@ async def get_reconciliation_history(user: Dict = Depends(get_current_user)):
 # Denial Prediction
 @api_router.post("/claims/{claim_id}/predict-denial")
 async def predict_denial(claim_id: str, user: Dict = Depends(get_current_user)):
-    """Predict likelihood of claim denial using rule-based heuristics"""
+    """AI-powered denial prediction scoring"""
     claim = await db.claims.find_one({"claim_id": claim_id}, {"_id": 0})
     if not claim:
         raise HTTPException(status_code=404, detail="Claim not found")
     
-    # Simple rule-based denial prediction
-    risk_score = 0
-    risk_factors = []
+    import json
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"denial_{claim_id}",
+        system_message="You are a healthcare claims denial prediction expert. Analyze claims and return risk assessments as JSON only."
+    ).with_model("openai", "gpt-4o")
     
-    # Check if billed amount is much higher than typical
-    if claim.get("billed_amount", 0) > 5000:
-        risk_score += 30
-        risk_factors.append("High billed amount (>$5000) often requires additional review")
+    prompt = f"""Analyze this healthcare claim for denial risk:
+
+Claim: {json.dumps({k: v for k, v in claim.items() if k != 'file_data'}, default=str)}
+
+Return ONLY valid JSON with:
+{{
+  "risk_score": 0-100,
+  "risk_level": "low"|"medium"|"high"|"critical",
+  "risk_factors": ["{{"factor": string, "impact": number, "detail": string}}"],
+  "recommendations": [string],
+  "denial_reasons_likely": [string],
+  "appeal_success_probability": 0-100
+}}"""
+
+    user_message = UserMessage(text=prompt)
+    ai_result = await chat.send_message(user_message)
     
-    # Check if service is recent (less likely to have all documentation)
-    from datetime import datetime
     try:
-        service_date = datetime.fromisoformat(claim.get("service_date", ""))
-        days_since_service = (datetime.now(timezone.utc) - service_date.replace(tzinfo=timezone.utc)).days
-        if days_since_service < 7:
-            risk_score += 20
-            risk_factors.append("Recent service - documentation may be incomplete")
-    except (ValueError, TypeError):
-        pass
+        clean = ai_result.strip()
+        if clean.startswith("```"):
+            clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
+        prediction = json.loads(clean)
+    except (json.JSONDecodeError, IndexError):
+        prediction = {"risk_score": 50, "risk_level": "medium", "risk_factors": [], "recommendations": ["Unable to analyze - manual review recommended"], "denial_reasons_likely": [], "appeal_success_probability": 50}
     
-    # Check if patient responsibility is very high
-    if claim.get("patient_owed", 0) > claim.get("billed_amount", 0) * 0.4:
-        risk_score += 25
-        risk_factors.append("High patient responsibility suggests potential coverage issues")
+    # Store prediction
+    prediction["claim_id"] = claim_id
+    prediction["claim_number"] = claim.get("claim_number")
+    prediction["predicted_at"] = datetime.now(timezone.utc).isoformat()
     
-    # Check existing discrepancies
-    if claim.get("discrepancies"):
-        risk_score += 25
-        risk_factors.append(f"{len(claim['discrepancies'])} existing discrepancies found")
+    await db.denial_predictions.update_one(
+        {"claim_id": claim_id},
+        {"$set": prediction},
+        upsert=True
+    )
     
-    risk_level = "low" if risk_score < 30 else "medium" if risk_score < 60 else "high"
-    
-    # Generate proactive recommendations
-    recommendations = []
-    if risk_score >= 20:
-        recommendations.append("Verify all required documentation is attached")
-    if risk_score >= 40:
-        recommendations.append("Contact provider to confirm prior authorization")
+    # Send alert if high risk
+    risk_score = prediction.get("risk_score", 0)
     if risk_score >= 60:
-        recommendations.append("Consider appealing proactively with additional documentation")
-    
-    # Send predictive alert if high risk
-    if risk_score >= 60 and user["role"] == "patient":
         notif = {
             "notif_id": f"notif_{uuid.uuid4().hex[:8]}",
             "user_id": user["user_id"],
             "type": "Denial Risk Alert",
-            "message": f"Claim {claim['claim_number']} has {risk_level} denial risk ({risk_score}%). Take action now to prevent denial.",
+            "message": f"Claim {claim.get('claim_number')} has {prediction.get('risk_level', 'high')} denial risk ({risk_score}%). Take action now.",
             "read": False,
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         await db.notifications.insert_one(notif)
+        prediction["alert_sent"] = True
+    else:
+        prediction["alert_sent"] = False
+    
+    return prediction
+
+# Batch denial prediction for provider
+@api_router.post("/provider/predict-denials")
+async def batch_predict_denials(user: Dict = Depends(get_current_user)):
+    """Batch denial prediction for all pending/submitted claims"""
+    if user["role"] != "provider":
+        raise HTTPException(status_code=403, detail="Provider access only")
+    
+    claims = await db.claims.find(
+        {"provider_id": user["user_id"], "status": {"$in": ["submitted", "in_review"]}},
+        {"_id": 0}
+    ).to_list(50)
+    
+    results = []
+    for claim in claims:
+        try:
+            pred = await predict_denial(claim["claim_id"], user)
+            results.append(pred)
+        except Exception:
+            continue
+    
+    return {"predictions": results, "total_analyzed": len(results)}
+
+# AR Aging Dashboard
+@api_router.get("/provider/ar-aging")
+async def get_ar_aging(user: Dict = Depends(get_current_user)):
+    """Get Accounts Receivable aging breakdown for provider"""
+    if user["role"] != "provider":
+        raise HTTPException(status_code=403, detail="Provider access only")
+    
+    claims = await db.claims.find(
+        {"provider_id": user["user_id"], "status": {"$ne": "paid"}},
+        {"_id": 0}
+    ).to_list(1000)
+    
+    now = datetime.now(timezone.utc)
+    buckets = {"0-30": [], "31-60": [], "61-90": [], "90+": []}
+    
+    for claim in claims:
+        try:
+            created = claim.get("created_at", "")
+            if isinstance(created, str):
+                created_dt = datetime.fromisoformat(created.replace("Z", "+00:00"))
+            else:
+                created_dt = created
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+            days = (now - created_dt).days
+        except (ValueError, TypeError):
+            days = 0
+        
+        item = {
+            "claim_id": claim["claim_id"],
+            "claim_number": claim.get("claim_number", "N/A"),
+            "patient_id": claim.get("patient_id", ""),
+            "service_date": claim.get("service_date", ""),
+            "billed_amount": claim.get("billed_amount", 0),
+            "outstanding": claim.get("patient_owed", 0),
+            "status": claim.get("status", "unknown"),
+            "days_outstanding": days,
+        }
+        
+        if days <= 30:
+            buckets["0-30"].append(item)
+        elif days <= 60:
+            buckets["31-60"].append(item)
+        elif days <= 90:
+            buckets["61-90"].append(item)
+        else:
+            buckets["90+"].append(item)
+    
+    summary = {}
+    total_outstanding = 0
+    for bucket_name, items in buckets.items():
+        amount = sum(i["outstanding"] for i in items)
+        total_outstanding += amount
+        summary[bucket_name] = {"count": len(items), "amount": amount, "claims": items}
     
     return {
-        "claim_id": claim_id,
-        "claim_number": claim["claim_number"],
-        "risk_score": risk_score,
-        "risk_level": risk_level,
-        "risk_factors": risk_factors,
-        "recommendations": recommendations,
-        "alert_sent": risk_score >= 60
+        "total_outstanding": total_outstanding,
+        "total_claims": len(claims),
+        "buckets": summary,
+        "generated_at": now.isoformat()
     }
+
+# Dispute Resolution
+@api_router.post("/disputes")
+async def create_dispute(data: Dict, user: Dict = Depends(get_current_user)):
+    """Create a dispute for a claim"""
+    claim = await db.claims.find_one({"claim_id": data.get("claim_id")}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    dispute = {
+        "dispute_id": f"disp_{uuid.uuid4().hex[:8]}",
+        "claim_id": data["claim_id"],
+        "claim_number": claim.get("claim_number"),
+        "initiated_by": user["user_id"],
+        "initiator_role": user["role"],
+        "reason": data.get("reason", ""),
+        "description": data.get("description", ""),
+        "disputed_amount": data.get("disputed_amount", 0),
+        "status": "open",
+        "messages": [{
+            "msg_id": f"msg_{uuid.uuid4().hex[:6]}",
+            "sender_id": user["user_id"],
+            "sender_role": user["role"],
+            "sender_name": user.get("name", "Unknown"),
+            "content": data.get("description", "Dispute initiated"),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.disputes.insert_one(dispute)
+    dispute.pop("_id", None)
+    
+    # Update claim status
+    await db.claims.update_one(
+        {"claim_id": data["claim_id"]},
+        {"$set": {"status": "disputed"}}
+    )
+    
+    return dispute
+
+@api_router.get("/disputes")
+async def get_disputes(user: Dict = Depends(get_current_user)):
+    """Get disputes for current user"""
+    query = {"$or": [{"initiated_by": user["user_id"]}]}
+    # Providers and payers can see disputes on their claims
+    if user["role"] == "provider":
+        provider_claims = await db.claims.find({"provider_id": user["user_id"]}, {"_id": 0, "claim_id": 1}).to_list(1000)
+        claim_ids = [c["claim_id"] for c in provider_claims]
+        query = {"$or": [{"initiated_by": user["user_id"]}, {"claim_id": {"$in": claim_ids}}]}
+    elif user["role"] == "payer":
+        payer_claims = await db.claims.find({"payer_id": user["user_id"]}, {"_id": 0, "claim_id": 1}).to_list(1000)
+        claim_ids = [c["claim_id"] for c in payer_claims]
+        query = {"$or": [{"initiated_by": user["user_id"]}, {"claim_id": {"$in": claim_ids}}]}
+    
+    disputes = await db.disputes.find(query, {"_id": 0}).sort("updated_at", -1).to_list(50)
+    return disputes
+
+@api_router.get("/disputes/{dispute_id}")
+async def get_dispute(dispute_id: str, user: Dict = Depends(get_current_user)):
+    dispute = await db.disputes.find_one({"dispute_id": dispute_id}, {"_id": 0})
+    if not dispute:
+        raise HTTPException(status_code=404, detail="Dispute not found")
+    return dispute
+
+@api_router.post("/disputes/{dispute_id}/message")
+async def add_dispute_message(dispute_id: str, data: Dict, user: Dict = Depends(get_current_user)):
+    """Add message to dispute thread"""
+    dispute = await db.disputes.find_one({"dispute_id": dispute_id}, {"_id": 0})
+    if not dispute:
+        raise HTTPException(status_code=404, detail="Dispute not found")
+    
+    msg = {
+        "msg_id": f"msg_{uuid.uuid4().hex[:6]}",
+        "sender_id": user["user_id"],
+        "sender_role": user["role"],
+        "sender_name": user.get("name", "Unknown"),
+        "content": data.get("message", ""),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.disputes.update_one(
+        {"dispute_id": dispute_id},
+        {"$push": {"messages": msg}, "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    return msg
+
+@api_router.put("/disputes/{dispute_id}/resolve")
+async def resolve_dispute(dispute_id: str, data: Dict, user: Dict = Depends(get_current_user)):
+    """Resolve a dispute"""
+    resolution = data.get("resolution", "resolved")
+    await db.disputes.update_one(
+        {"dispute_id": dispute_id},
+        {"$set": {"status": resolution, "resolved_by": user["user_id"], "resolved_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    dispute = await db.disputes.find_one({"dispute_id": dispute_id}, {"_id": 0})
+    if dispute:
+        await db.claims.update_one(
+            {"claim_id": dispute["claim_id"]},
+            {"$set": {"status": "in_review" if resolution == "resolved" else "denied"}}
+        )
+    return {"message": f"Dispute {resolution}", "dispute_id": dispute_id}
+
+# Predictive Alerts
+@api_router.get("/patient/alerts")
+async def get_predictive_alerts(user: Dict = Depends(get_current_user)):
+    """Get predictive alerts for patient - deadlines, savings, denial risks"""
+    if user["role"] != "patient":
+        raise HTTPException(status_code=403, detail="Patient access only")
+    
+    claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    alerts = []
+    now = datetime.now(timezone.utc)
+    
+    for claim in claims:
+        # Appeal deadline alerts for denied claims
+        if claim.get("status") == "denied":
+            try:
+                updated = datetime.fromisoformat(claim.get("updated_at", "").replace("Z", "+00:00"))
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
+                days_since = (now - updated).days
+                days_left = 180 - days_since
+                if 0 < days_left <= 30:
+                    alerts.append({
+                        "type": "deadline",
+                        "severity": "high" if days_left <= 7 else "medium",
+                        "title": f"Appeal Deadline - {days_left} days left",
+                        "message": f"Claim {claim.get('claim_number')} was denied. You have {days_left} days to file an appeal.",
+                        "claim_id": claim["claim_id"],
+                        "action": "File Appeal"
+                    })
+            except (ValueError, TypeError):
+                pass
+        
+        # Payment due alerts
+        if claim.get("status") == "paid" and claim.get("patient_owed", 0) > 0:
+            alerts.append({
+                "type": "payment",
+                "severity": "medium",
+                "title": f"Payment Due: ${claim.get('patient_owed', 0):.2f}",
+                "message": f"Balance of ${claim.get('patient_owed', 0):.2f} for claim {claim.get('claim_number')}",
+                "claim_id": claim["claim_id"],
+                "action": "Pay Now"
+            })
+        
+        # Savings opportunity
+        if claim.get("billed_amount", 0) > claim.get("allowed_amount", 0) * 1.3 and claim.get("allowed_amount", 0) > 0:
+            savings = claim.get("billed_amount", 0) - claim.get("allowed_amount", 0)
+            alerts.append({
+                "type": "savings",
+                "severity": "low",
+                "title": f"Potential Savings: ${savings:.2f}",
+                "message": f"Claim {claim.get('claim_number')} was billed ${claim.get('billed_amount', 0):.2f} but only ${claim.get('allowed_amount', 0):.2f} was allowed. You may be entitled to a refund.",
+                "claim_id": claim["claim_id"],
+                "action": "Review Claim"
+            })
+    
+    # Denial risk predictions
+    predictions = await db.denial_predictions.find(
+        {"claim_id": {"$in": [c["claim_id"] for c in claims]}},
+        {"_id": 0}
+    ).to_list(100)
+    for pred in predictions:
+        if pred.get("risk_score", 0) >= 60:
+            alerts.append({
+                "type": "denial_risk",
+                "severity": "high",
+                "title": f"High Denial Risk: {pred.get('risk_score')}%",
+                "message": f"Claim {pred.get('claim_number')} has a {pred.get('risk_score')}% chance of denial.",
+                "claim_id": pred["claim_id"],
+                "action": "Take Preventive Action"
+            })
+    
+    alerts.sort(key=lambda a: {"high": 0, "medium": 1, "low": 2}.get(a["severity"], 3))
+    return alerts
+
+# EHR / FHIR Integration Endpoints
+@api_router.get("/fhir/patient/{patient_id}")
+async def get_fhir_patient(patient_id: str, user: Dict = Depends(get_current_user)):
+    """FHIR-compliant patient resource"""
+    patient = await db.users.find_one({"user_id": patient_id}, {"_id": 0})
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    
+    # Return FHIR R4 Patient resource
+    return {
+        "resourceType": "Patient",
+        "id": patient["user_id"],
+        "meta": {"profile": ["http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"]},
+        "name": [{"use": "official", "text": patient.get("name", "")}],
+        "telecom": [{"system": "email", "value": patient.get("email", "")}],
+        "active": True
+    }
+
+@api_router.get("/fhir/claim/{claim_id}")
+async def get_fhir_claim(claim_id: str, user: Dict = Depends(get_current_user)):
+    """FHIR-compliant claim resource"""
+    claim = await db.claims.find_one({"claim_id": claim_id}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    return {
+        "resourceType": "Claim",
+        "id": claim["claim_id"],
+        "status": "active" if claim["status"] in ["submitted", "in_review"] else claim["status"],
+        "type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/claim-type", "code": "professional"}]},
+        "use": "claim",
+        "patient": {"reference": f"Patient/{claim.get('patient_id')}"},
+        "provider": {"reference": f"Organization/{claim.get('provider_id')}"},
+        "insurer": {"reference": f"Organization/{claim.get('payer_id')}"},
+        "created": claim.get("created_at"),
+        "total": {"value": claim.get("billed_amount", 0), "currency": "USD"},
+        "item": [{"sequence": 1, "productOrService": {"text": "Healthcare service"}, "unitPrice": {"value": claim.get("billed_amount", 0), "currency": "USD"}}]
+    }
+
+@api_router.get("/fhir/eob/{claim_id}")
+async def get_fhir_eob(claim_id: str, user: Dict = Depends(get_current_user)):
+    """FHIR-compliant ExplanationOfBenefit resource"""
+    claim = await db.claims.find_one({"claim_id": claim_id}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    return {
+        "resourceType": "ExplanationOfBenefit",
+        "id": f"eob_{claim_id}",
+        "status": "active",
+        "type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/claim-type", "code": "professional"}]},
+        "use": "claim",
+        "patient": {"reference": f"Patient/{claim.get('patient_id')}"},
+        "insurer": {"reference": f"Organization/{claim.get('payer_id')}"},
+        "provider": {"reference": f"Organization/{claim.get('provider_id')}"},
+        "outcome": "complete" if claim["status"] == "paid" else "partial",
+        "total": [
+            {"category": {"text": "Submitted Amount"}, "amount": {"value": claim.get("billed_amount", 0), "currency": "USD"}},
+            {"category": {"text": "Benefit Amount"}, "amount": {"value": claim.get("paid_amount", 0), "currency": "USD"}},
+            {"category": {"text": "Patient Responsibility"}, "amount": {"value": claim.get("patient_owed", 0), "currency": "USD"}}
+        ]
+    }
+
+# EHR Connections
+AVAILABLE_EHRS = [
+    {"id": "epic", "name": "Epic MyChart", "fhir_endpoint": "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4", "supported": True},
+    {"id": "cerner", "name": "Cerner Health", "fhir_endpoint": "https://fhir-open.cerner.com/r4", "supported": True},
+    {"id": "athena", "name": "athenahealth", "fhir_endpoint": "https://fhir.athena.io/r4", "supported": True},
+    {"id": "allscripts", "name": "Allscripts", "fhir_endpoint": "https://fhir.allscripts.com/r4", "supported": False},
+]
+
+@api_router.get("/ehr/available")
+async def get_available_ehrs(user: Dict = Depends(get_current_user)):
+    """List available EHR systems for integration"""
+    user_conns = await db.ehr_connections.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(20)
+    connected_ids = {c["ehr_id"] for c in user_conns}
+    
+    result = []
+    for ehr in AVAILABLE_EHRS:
+        result.append({
+            **ehr,
+            "connected": ehr["id"] in connected_ids,
+            "connected_at": next((c.get("connected_at") for c in user_conns if c.get("ehr_id") == ehr["id"]), None)
+        })
+    return result
+
+@api_router.post("/ehr/{ehr_id}/connect")
+async def connect_ehr(ehr_id: str, user: Dict = Depends(get_current_user)):
+    """Connect to an EHR system"""
+    ehr = next((e for e in AVAILABLE_EHRS if e["id"] == ehr_id), None)
+    if not ehr:
+        raise HTTPException(status_code=404, detail="EHR not found")
+    if not ehr["supported"]:
+        raise HTTPException(status_code=400, detail="EHR not yet supported")
+    
+    existing = await db.ehr_connections.find_one({"user_id": user["user_id"], "ehr_id": ehr_id})
+    if existing:
+        raise HTTPException(status_code=400, detail="Already connected")
+    
+    conn = {
+        "user_id": user["user_id"],
+        "ehr_id": ehr_id,
+        "ehr_name": ehr["name"],
+        "status": "connected",
+        "connected_at": datetime.now(timezone.utc).isoformat(),
+        "last_sync": None
+    }
+    await db.ehr_connections.insert_one(conn)
+    return {"message": f"Connected to {ehr['name']}", "ehr_id": ehr_id}
+
+# Payment endpoints
+@api_router.get("/payments/summary")
+async def get_payment_summary(user: Dict = Depends(get_current_user)):
+    """Get payment summary for patient"""
+    claims = await db.claims.find({"patient_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    
+    total_owed = sum(c.get("patient_owed", 0) for c in claims if c.get("status") == "paid")
+    total_paid = sum(c.get("paid_amount", 0) for c in claims if c.get("status") == "paid")
+    
+    payments = await db.payments.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(20)
+    
+    return {
+        "total_outstanding": total_owed,
+        "total_paid_by_patient": sum(p.get("amount", 0) for p in payments),
+        "payment_methods": await db.payment_methods.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(10),
+        "recent_payments": payments,
+        "hsa_fsa_balance": None  # Would come from HSA/FSA provider API
+    }
+
+@api_router.post("/payments/make")
+async def make_payment(data: Dict, user: Dict = Depends(get_current_user)):
+    """Process a payment for a claim"""
+    claim = await db.claims.find_one({"claim_id": data.get("claim_id")}, {"_id": 0})
+    if not claim:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    
+    payment = {
+        "payment_id": f"pay_{uuid.uuid4().hex[:8]}",
+        "user_id": user["user_id"],
+        "claim_id": data["claim_id"],
+        "amount": data.get("amount", 0),
+        "method": data.get("method", "card"),  # card, hsa, fsa
+        "status": "completed",
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.payments.insert_one(payment)
+    
+    # Update claim
+    new_owed = max(0, claim.get("patient_owed", 0) - data.get("amount", 0))
+    await db.claims.update_one(
+        {"claim_id": data["claim_id"]},
+        {"$set": {"patient_owed": new_owed}}
+    )
+    
+    payment.pop("_id", None)
+    return payment
 
 # Claim Timeline
 @api_router.get("/claims/{claim_id}/timeline")
