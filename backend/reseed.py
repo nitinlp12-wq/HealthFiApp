@@ -125,12 +125,12 @@ def seed():
         
         print(f"  Seeded data for {email}: 4 claims, 4 docs, 3 notifications")
     
-    # Seed provider data
+    # Seed provider data (use external payer IDs to avoid cascade-delete)
     prov_uid = user_ids["pro.provider@example.com"]
     db.claims.delete_many({"provider_id": prov_uid})
     provider_claims = [
         {"claim_id": f"claim_{uuid.uuid4().hex[:8]}", "patient_id": "ext_patient_001",
-         "provider_id": prov_uid, "payer_id": user_ids["pro.payer@example.com"],
+         "provider_id": prov_uid, "payer_id": "ext_payer_bluecross",
          "claim_number": "CLM-2024-5001", "service_date": "2024-01-20", "status": "denied",
          "billed_amount": 1200.0, "allowed_amount": 0.0, "paid_amount": 0.0, "patient_owed": 1200.0,
          "discrepancies": [{"type": "Denial", "description": "Missing documentation"}],
