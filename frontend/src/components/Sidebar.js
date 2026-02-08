@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { FileHeart, Home, Upload, Settings, User, Link2, BarChart3, Bell, HelpCircle, LogOut, FileText } from "lucide-react";
+import { FileHeart, Home, Upload, Settings, User, Link2, BarChart3, Bell, HelpCircle, LogOut, FileText, Sparkles, MessageSquare, Shield, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -11,6 +11,8 @@ export default function Sidebar({ user, onLogout }) {
     { to: "/upload", icon: Upload, label: "Upload Documents" },
     { to: "/patient/documents", icon: FileText, label: "My Documents" },
     { to: "/patient/claims", icon: BarChart3, label: "My Claims" },
+    { to: "/patient/reconciliation", icon: Sparkles, label: "Reconciliation", badge: "AI" },
+    { to: "/disputes", icon: MessageSquare, label: "Disputes" },
     { to: "/patient/connections", icon: Link2, label: "Connections", badge: "Pro" },
     { to: "/notifications", icon: Bell, label: "Notifications" },
     { to: "/profile", icon: User, label: "Profile" },
@@ -19,9 +21,10 @@ export default function Sidebar({ user, onLogout }) {
   
   const providerLinks = [
     { to: "/provider/dashboard", icon: Home, label: "Dashboard" },
-    { to: "/provider/work-queue", icon: BarChart3, label: "Work Queue" },
-    { to: "/provider/connections", icon: Link2, label: "Integrations", badge: "Pro" },
     { to: "/upload", icon: Upload, label: "Upload" },
+    { to: "/disputes", icon: MessageSquare, label: "Disputes" },
+    { to: "/provider/connections", icon: Link2, label: "Integrations", badge: "Pro" },
+    { to: "/notifications", icon: Bell, label: "Notifications" },
     { to: "/profile", icon: User, label: "Profile" },
     { to: "/settings", icon: Settings, label: "Settings" },
   ];
@@ -29,7 +32,9 @@ export default function Sidebar({ user, onLogout }) {
   const payerLinks = [
     { to: "/payer/dashboard", icon: Home, label: "Dashboard" },
     { to: "/payer/analytics", icon: BarChart3, label: "Analytics" },
+    { to: "/disputes", icon: MessageSquare, label: "Disputes" },
     { to: "/payer/connections", icon: Link2, label: "Integrations", badge: "Pro" },
+    { to: "/notifications", icon: Bell, label: "Notifications" },
     { to: "/profile", icon: User, label: "Profile" },
     { to: "/settings", icon: Settings, label: "Settings" },
   ];
